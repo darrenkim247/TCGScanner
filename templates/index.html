@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TCG Card Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #2a2a3a;
+      --accent: #00e5a0;
+      --accent2: #7b5ea7;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --pokemon: #ffcb05;
+      --mtg: #c0392b;
+      --yugioh: #8e44ad;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: 'DM Sans', sans-serif; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+    header {
+      padding: 1.2rem 2rem; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 1rem; position: relative; z-index: 1;
+    }
+    header h1 { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 0.08em; color: var(--accent); }
+    header span {
+      font-size: 0.8rem; color: var(--muted); background: var(--surface);
+      border: 1px solid var(--border); padding: 0.2rem 0.6rem; border-radius: 999px;
+    }
+    .detect-pill {
+      margin-left: auto; font-size: 0.78rem; padding: 0.25rem 0.75rem;
+      border-radius: 999px; border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface); transition: all 0.3s;
+    }
+    .detect-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,160,0.08); }
+
+    main {
+      flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem;
+      padding: 1.5rem 2rem; position: relative; z-index: 1;
+      max-width: 1400px; margin: 0 auto; width: 100%; align-items: start;
+    }
+
+    /* ── Camera ── */
+    .camera-panel { display: flex; flex-direction: column; gap: 1rem; }
+    .video-wrapper {
+      position: relative; border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--border); background: #000; aspect-ratio: 4/3;
+    }
+    .video-wrapper img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #overlayCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+    .scan-overlay { position: absolute; inset: 0; pointer-events: none; }
+    .scan-line {
+      position: absolute; left: 10%; right: 10%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scanline 2s ease-in-out infinite; opacity: 0;
+    }
+    .scanning .scan-line { opacity: 1; }
+    @keyframes scanline { 0% { top: 10%; } 50% { top: 90%; } 100% { top: 10%; } }
+
+    .controls { display: flex; gap: 0.75rem; }
+    .btn {
+      flex: 1; padding: 0.8rem 1.2rem; border: none; border-radius: 8px;
+      font-family: 'DM Sans', sans-serif; font-size: 0.95rem; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: #000; }
+    .btn-primary:hover { background: #00c88a; transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .manual-search {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem;
+    }
+    .manual-search h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.75rem; }
+    .search-row { display: flex; gap: 0.5rem; }
+    .search-row input {
+      flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 0.6rem 0.9rem; border-radius: 6px; font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem; outline: none; transition: border-color 0.2s;
+    }
+    .search-row input:focus { border-color: var(--accent); }
+    .search-row select {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 0.6rem 0.7rem; border-radius: 6px; font-family: 'DM Sans', sans-serif;
+      font-size: 0.85rem; outline: none; cursor: pointer;
+    }
+    .btn-search {
+      background: var(--accent2); color: #fff; padding: 0.6rem 1rem; border: none;
+      border-radius: 6px; font-family: 'DM Sans', sans-serif; font-size: 0.9rem;
+      font-weight: 500; cursor: pointer; transition: background 0.2s; white-space: nowrap;
+    }
+    .btn-search:hover { background: #6a4f8f; }
+
+    .tips {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem;
+    }
+    .tips h3 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.6rem; }
+    .tips ul { list-style: none; display: flex; flex-direction: column; gap: 0.3rem; }
+    .tips li { font-size: 0.82rem; color: var(--muted); display: flex; gap: 0.5rem; }
+    .tips li::before { content: '→'; color: var(--accent); flex-shrink: 0; }
+
+    /* ── Last Scan ── */
+    .last-scan-panel { display: flex; flex-direction: column; gap: 1rem; }
+    .status-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 2rem; text-align: center; color: var(--muted); font-size: 0.9rem;
+    }
+    .status-box.error { border-color: rgba(231,76,60,0.4); color: #e74c3c; background: rgba(231,76,60,0.05); }
+    .spinner {
+      display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; margin-bottom: 0.5rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1.5rem; display: none; animation: fadeIn 0.3s ease;
+    }
+    .result-card.visible { display: flex; gap: 1.5rem; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .card-image-wrap { flex-shrink: 0; }
+    .card-image-wrap img { width: 120px; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }
+    .card-info { flex: 1; display: flex; flex-direction: column; gap: 0.5rem; }
+    .game-badge {
+      display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.7rem;
+      font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; width: fit-content;
+    }
+    .badge-pokemon { background: rgba(255,203,5,0.15); color: var(--pokemon); border: 1px solid rgba(255,203,5,0.3); }
+    .badge-mtg { background: rgba(192,57,43,0.15); color: #e74c3c; border: 1px solid rgba(192,57,43,0.3); }
+    .badge-yugioh { background: rgba(142,68,173,0.15); color: #a855f7; border: 1px solid rgba(142,68,173,0.3); }
+    .card-name { font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; letter-spacing: 0.04em; line-height: 1; color: var(--text); }
+    .card-meta { display: flex; flex-direction: column; gap: 0.25rem; }
+    .meta-row { display: flex; justify-content: space-between; font-size: 0.85rem; }
+    .meta-row .label { color: var(--muted); }
+    .meta-row .value { color: var(--text); font-weight: 500; }
+    .price-display {
+      margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .price-amount { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: var(--accent); letter-spacing: 0.04em; }
+    .price-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .tcg-link {
+      background: transparent; border: 1px solid var(--accent); color: var(--accent);
+      padding: 0.4rem 0.8rem; border-radius: 6px; text-decoration: none; font-size: 0.8rem; font-weight: 500; transition: all 0.2s;
+    }
+    .tcg-link:hover { background: var(--accent); color: #000; }
+
+    /* ── Queue ── */
+    .queue-panel { display: flex; flex-direction: column; gap: 1rem; }
+    .queue-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .queue-header-left { display: flex; align-items: center; gap: 0.75rem; }
+    .queue-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.2rem; letter-spacing: 0.06em; color: var(--text); }
+    .queue-count { background: var(--accent); color: #000; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; min-width: 20px; text-align: center; }
+    .btn-clear-all {
+      background: transparent; border: 1px solid rgba(231,76,60,0.4); color: #e74c3c;
+      padding: 0.3rem 0.7rem; border-radius: 6px; font-size: 0.75rem; cursor: pointer;
+      font-family: 'DM Sans', sans-serif; transition: all 0.2s;
+    }
+    .btn-clear-all:hover { background: rgba(231,76,60,0.1); }
+    .queue-empty { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 2rem; text-align: center; color: var(--muted); font-size: 0.85rem; }
+    .queue-list { display: flex; flex-direction: column; gap: 0.6rem; max-height: calc(100vh - 320px); overflow-y: auto; padding-right: 2px; }
+    .queue-list::-webkit-scrollbar { width: 4px; }
+    .queue-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .queue-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.75rem 1rem; display: flex; align-items: center; gap: 0.75rem;
+      animation: slideIn 0.25s ease; transition: border-color 0.2s;
+    }
+    .queue-item:hover { border-color: #3a3a50; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+    .queue-item-img { width: 42px; height: 58px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: var(--bg); }
+    .queue-item-info { flex: 1; min-width: 0; }
+    .queue-item-name { font-family: 'Bebas Neue', sans-serif; font-size: 1rem; letter-spacing: 0.04em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-item-meta { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+    .queue-item-price { font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; color: var(--accent); flex-shrink: 0; }
+    .btn-delete { background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 0.25rem; border-radius: 4px; font-size: 1rem; line-height: 1; transition: color 0.2s; flex-shrink: 0; }
+    .btn-delete:hover { color: #e74c3c; }
+    .queue-total-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .queue-total-bar .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .queue-total-bar .value { font-family: 'Bebas Neue', sans-serif; font-size: 1.4rem; color: var(--accent); }
+
+    @media (max-width: 1024px) { main { grid-template-columns: 1fr 1fr; } .queue-panel { grid-column: 1 / -1; } }
+    @media (max-width: 640px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>TCG Scanner</h1>
+  <span>Pokémon · MTG · Yu-Gi-Oh!</span>
+  <div class="detect-pill" id="detectPill">🔍 No card detected</div>
+</header>
+
+<main>
+  <!-- Column 1: Camera -->
+  <div class="camera-panel">
+    <div class="video-wrapper" id="videoWrapper">
+      <img src="/video_feed" alt="Camera Feed" id="cameraFeed">
+      <canvas id="overlayCanvas"></canvas>
+      <div class="scan-overlay"><div class="scan-line"></div></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="scanBtn" onclick="scanCard()">📷 Scan Card</button>
+      <button class="btn btn-primary" id="autoBtn" onclick="toggleAutoScan()"
+        style="background:#2a2a3a; color:#fff; border: 1px solid #2a2a3a;">
+        🔄 Auto-Scan: OFF
+      </button>
+    </div>
+
+    <div class="manual-search">
+      <h3>Manual Search</h3>
+      <div class="search-row">
+        <input type="text" id="manualInput" placeholder="Card name..." onkeydown="if(event.key==='Enter') manualSearch()">
+        <select id="gameSelect">
+          <option value="all">All Games</option>
+          <option value="pokemon">Pokémon</option>
+          <option value="mtg">MTG</option>
+          <option value="yugioh">Yu-Gi-Oh!</option>
+        </select>
+        <button class="btn-search" onclick="manualSearch()">Search</button>
+      </div>
+    </div>
+
+    <div class="tips">
+      <h3>Tips for best results</h3>
+      <ul>
+        <li>Place card on a plain contrasting surface</li>
+        <li>Wait for the green outline before scanning</li>
+        <li>Keep card flat and avoid glare on foil cards</li>
+        <li>Use manual search if camera struggles</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Column 2: Last Scan -->
+  <div class="last-scan-panel">
+    <div class="status-box" id="statusBox">
+      <p>Point your camera at a card. When the <strong style="color:var(--accent)">green outline</strong> appears, press <strong>Scan Card</strong> or enable <strong>Auto-Scan</strong>.</p>
+    </div>
+    <div class="result-card" id="resultCard">
+      <div class="card-image-wrap"><img id="resultImage" src="" alt="Card Image"></div>
+      <div class="card-info">
+        <span class="game-badge" id="gameBadge"></span>
+        <div class="card-name" id="cardName"></div>
+        <div class="card-meta">
+          <div class="meta-row"><span class="label">Set</span><span class="value" id="cardSet"></span></div>
+          <div class="meta-row"><span class="label">Rarity</span><span class="value" id="cardRarity"></span></div>
+        </div>
+        <div class="price-display">
+          <div>
+            <div class="price-label">TCGPlayer Market</div>
+            <div class="price-amount" id="cardPrice"></div>
+          </div>
+          <a href="#" class="tcg-link" id="tcgLink" target="_blank">TCGPlayer →</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Column 3: Queue -->
+  <div class="queue-panel">
+    <div class="queue-header">
+      <div class="queue-header-left">
+        <span class="queue-title">Scanned Queue</span>
+        <span class="queue-count" id="queueCount">0</span>
+      </div>
+      <button class="btn-clear-all" onclick="clearAll()">Clear All</button>
+    </div>
+    <div class="queue-empty" id="queueEmpty">No cards scanned yet. Start scanning to build your queue!</div>
+    <div class="queue-list" id="queueList"></div>
+    <div class="queue-total-bar" id="queueTotalBar" style="display:none;">
+      <span class="label">Total Value</span>
+      <span class="value" id="queueTotalValue">$0.00</span>
+    </div>
+  </div>
+</main>
+
+<script>
+  // ── Canvas overlay ──
+  const canvas = document.getElementById('overlayCanvas');
+  const ctx = canvas.getContext('2d');
+  const videoImg = document.getElementById('cameraFeed');
+  const detectPill = document.getElementById('detectPill');
+
+  async function pollDetection() {
+    try {
+      const res = await fetch('/detect');
+      const data = await res.json();
+      canvas.width = videoImg.clientWidth;
+      canvas.height = videoImg.clientHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (data.detected && data.corners) {
+        const scaleX = canvas.width / data.frameWidth;
+        const scaleY = canvas.height / data.frameHeight;
+        const pts = data.corners.map(([x, y]) => [x * scaleX, y * scaleY]);
+
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(0,229,160,0.07)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.strokeStyle = '#00e5a0';
+        ctx.lineWidth = 3;
+        ctx.shadowColor = '#00e5a0';
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        pts.forEach(([x, y]) => {
+          ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#00e5a0'; ctx.fill();
+        });
+
+        detectPill.textContent = '✅ Card detected';
+        detectPill.classList.add('active');
+      } else {
+        const p = 0.08;
+        const x = canvas.width * p, y = canvas.height * p;
+        const w = canvas.width * (1 - p * 2), h = canvas.height * (1 - p * 2);
+        ctx.strokeStyle = 'rgba(100,100,120,0.5)';
+        ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+        ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(100,100,120,0.7)';
+        ctx.font = '13px DM Sans, sans-serif';
+        ctx.fillText('Point camera at a card', x + 8, y - 8);
+        detectPill.textContent = '🔍 No card detected';
+        detectPill.classList.remove('active');
+      }
+    } catch (e) {}
+    setTimeout(pollDetection, 150);
+  }
+  videoImg.onload = () => pollDetection();
+  pollDetection();
+
+  // ── Scan ──
+  function setLoading() {
+    document.getElementById('resultCard').classList.remove('visible');
+    document.getElementById('statusBox').className = 'status-box';
+    document.getElementById('statusBox').innerHTML = '<div class="spinner"></div><p>Scanning card...</p>';
+    document.getElementById('videoWrapper').classList.add('scanning');
+    document.getElementById('scanBtn').disabled = true;
+  }
+
+  function setError(msg) {
+    document.getElementById('resultCard').classList.remove('visible');
+    document.getElementById('statusBox').className = 'status-box error';
+    document.getElementById('statusBox').innerHTML = `<p>⚠️ ${msg}</p>`;
+    document.getElementById('videoWrapper').classList.remove('scanning');
+    document.getElementById('scanBtn').disabled = false;
+  }
+
+  function showResult(data) {
+    document.getElementById('videoWrapper').classList.remove('scanning');
+    document.getElementById('scanBtn').disabled = false;
+
+    const gameMap = {
+      'Pokémon': ['badge-pokemon', 'Pokémon'],
+      'Magic: The Gathering': ['badge-mtg', 'MTG'],
+      'Yu-Gi-Oh!': ['badge-yugioh', 'Yu-Gi-Oh!']
+    };
+    const [badgeClass, badgeLabel] = gameMap[data.game] || ['badge-pokemon', data.game];
+    const badge = document.getElementById('gameBadge');
+    badge.className = `game-badge ${badgeClass}`;
+    badge.textContent = badgeLabel;
+
+    document.getElementById('cardName').textContent = data.name;
+    document.getElementById('cardSet').textContent = data.set || 'Unknown';
+    document.getElementById('cardRarity').textContent = data.rarity || 'Unknown';
+    document.getElementById('cardPrice').textContent = data.price;
+    document.getElementById('tcgLink').href = data.tcgplayer_url;
+
+    const img = document.getElementById('resultImage');
+    if (data.image) { img.src = data.image; img.style.display = 'block'; }
+    else { img.style.display = 'none'; }
+
+    document.getElementById('statusBox').className = 'status-box';
+    document.getElementById('statusBox').innerHTML = `✅ Added to queue: <strong>${data.name}</strong>`;
+    document.getElementById('resultCard').classList.add('visible');
+    addToQueue(data);
+  }
+
+  async function scanCard() {
+    setLoading();
+    try {
+      const res = await fetch('/scan', { method: 'POST' });
+      const data = await res.json();
+      if (data.error) setError(data.error);
+      else showResult(data);
+    } catch (e) {
+      setError('Connection error. Make sure the Flask server is running.');
+    }
+  }
+
+  // ── Auto-Scan ──
+  let autoScanInterval = null;
+  let isScanning = false;
+
+  function toggleAutoScan() {
+    if (autoScanInterval) {
+      clearInterval(autoScanInterval);
+      autoScanInterval = null;
+      document.getElementById('autoBtn').textContent = '🔄 Auto-Scan: OFF';
+      document.getElementById('autoBtn').style.background = '#2a2a3a';
+      document.getElementById('autoBtn').style.color = '#fff';
+    } else {
+      autoScanInterval = setInterval(async () => {
+        if (isScanning) return;
+        isScanning = true;
+        await scanCard();
+        isScanning = false;
+      }, 3000);
+      document.getElementById('autoBtn').textContent = '🔄 Auto-Scan: ON';
+      document.getElementById('autoBtn').style.background = '#00e5a0';
+      document.getElementById('autoBtn').style.color = '#000';
+    }
+  }
+
+  // ── Manual Search ──
+  async function manualSearch() {
+    const name = document.getElementById('manualInput').value.trim();
+    const game = document.getElementById('gameSelect').value;
+    if (!name) return;
+    setLoading();
+    document.getElementById('statusBox').innerHTML = '<div class="spinner"></div><p>Searching...</p>';
+    try {
+      const res = await fetch('/search', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, game })
+      });
+      const data = await res.json();
+      if (data.error) setError(data.error);
+      else showResult(data);
+    } catch (e) {
+      setError('Connection error. Make sure the Flask server is running.');
+    }
+  }
+
+  // ── Queue ──
+  let queue = [];
+
+  function addToQueue(card) {
+    queue.unshift({ ...card, id: Date.now() });
+    renderQueue();
+  }
+
+  function removeFromQueue(id) {
+    const el = document.getElementById(`qi-${id}`);
+    if (el) {
+      el.style.transition = 'opacity 0.2s, transform 0.2s';
+      el.style.opacity = '0'; el.style.transform = 'translateX(12px)';
+      setTimeout(() => { queue = queue.filter(c => c.id !== id); renderQueue(); }, 200);
+    }
+  }
+
+  function clearAll() { queue = []; renderQueue(); }
+
+  function renderQueue() {
+    const list = document.getElementById('queueList');
+    const empty = document.getElementById('queueEmpty');
+    const countEl = document.getElementById('queueCount');
+    const totalBar = document.getElementById('queueTotalBar');
+    const totalVal = document.getElementById('queueTotalValue');
+
+    countEl.textContent = queue.length;
+
+    if (queue.length === 0) {
+      empty.style.display = 'block'; list.innerHTML = ''; totalBar.style.display = 'none'; return;
+    }
+
+    empty.style.display = 'none'; totalBar.style.display = 'flex';
+
+    let total = 0;
+    queue.forEach(c => { const m = c.price && c.price.match(/\$([\d.]+)/); if (m) total += parseFloat(m[1]); });
+    totalVal.textContent = `$${total.toFixed(2)}`;
+
+    list.innerHTML = queue.map(card => {
+      const gameClass = { 'Pokémon': 'badge-pokemon', 'Magic: The Gathering': 'badge-mtg', 'Yu-Gi-Oh!': 'badge-yugioh' }[card.game] || 'badge-pokemon';
+      const gameShort = { 'Pokémon': 'PKM', 'Magic: The Gathering': 'MTG', 'Yu-Gi-Oh!': 'YGO' }[card.game] || card.game;
+      return `
+        <div class="queue-item" id="qi-${card.id}">
+          ${card.image
+            ? `<img class="queue-item-img" src="${card.image}" alt="${card.name}">`
+            : `<div class="queue-item-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.2rem;">🃏</div>`}
+          <div class="queue-item-info">
+            <div class="queue-item-name" title="${card.name}">${card.name}</div>
+            <div class="queue-item-meta">
+              <span class="game-badge ${gameClass}" style="font-size:0.6rem;padding:0.1rem 0.4rem;">${gameShort}</span>
+              &nbsp;${card.set || 'Unknown set'}
+            </div>
+          </div>
+          <div class="queue-item-price">${card.price}</div>
+          <button class="btn-delete" onclick="removeFromQueue(${card.id})" title="Remove">✕</button>
+        </div>`;
+    }).join('');
+  }
+</script>
+</body>
+</html>
