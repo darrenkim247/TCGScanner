@@ -1,6 +1,6 @@
 # 🃏 TCG Card Scanner
 
-A real-time trading card scanner using your laptop camera, OCR, and live pricing from TCGPlayer.
+A real-time trading card scanner using your laptop camera, Google Cloud Vision OCR, and live pricing from TCGPlayer.
 
 Supports: **Pokémon** · **Magic: The Gathering** · **Yu-Gi-Oh!**
 
@@ -10,7 +10,7 @@ Supports: **Pokémon** · **Magic: The Gathering** · **Yu-Gi-Oh!**
 
 1. Your webcam streams to the browser via Flask
 2. When you press **Scan**, OpenCV captures a frame
-3. Tesseract OCR reads the card name from the image
+3. Google Cloud Vision reads the card name from the image
 4. The app queries Pokémon TCG API / Scryfall / YGOPRODeck
 5. Card info + TCGPlayer price is displayed instantly
 
@@ -18,11 +18,11 @@ Supports: **Pokémon** · **Magic: The Gathering** · **Yu-Gi-Oh!**
 
 ## Setup
 
-### 1. Install Tesseract OCR
+### 1. Configure Google Cloud Vision
 
-- **Windows**: Download from https://github.com/UB-Mannheim/tesseract/wiki
-- **Mac**: `brew install tesseract`
-- **Linux**: `sudo apt install tesseract-ocr`
+- Create a Google Cloud project and enable the **Cloud Vision API**
+- Create a service account key (JSON)
+- Set `GOOGLE_APPLICATION_CREDENTIALS` to your key file path
 
 ### 2. Install Python dependencies
 
